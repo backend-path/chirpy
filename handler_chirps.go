@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -73,7 +72,6 @@ func validateChirps(body string) (string, error) {
 
 func getCleanedBody(body string, badWords map[string]struct{}) string {
 	words := strings.Split(body, " ")
-	fmt.Println(badWords)
 	for i, word := range words {
 
 		if _, ok := badWords[strings.ToLower(word)]; ok {
