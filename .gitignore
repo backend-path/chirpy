@@ -2,7 +2,9 @@
 *.test
 *.out
 coverage.*
-*.out
+*.chirpy
+chirpy
+out
 
 # macOS
 .DS_Store
