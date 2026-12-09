@@ -1,22 +1,53 @@
 package main
 
 import (
+	"database/sql"
 	"log"
 	"net/http"
+	"os"
 	"sync/atomic"
+
+	"github.com/backend-path/chirpy/internal/database"
+	"github.com/joho/godotenv"
+	_ "github.com/lib/pq"
 )
 
 type apiConfig struct {
 	fileserverHits atomic.Int32
+	db             *database.Queries
+	platform       string
 }
 
 func main() {
-	apiCfg := &apiConfig{}
 	mux := http.NewServeMux() // route request
+	godotenv.Load()
+	dbURL := os.Getenv("DB_URL")
+
+	if dbURL == "" {
+		log.Fatal("DB_URL must be set")
+	}
+	platform := os.Getenv("PLATFORM")
+	if platform == "" {
+		log.Fatal("PLATFORM must be set")
+	}
+
+	db, err := sql.Open("postgres", dbURL)
+
+	if err != nil {
+		log.Fatalf("error opening database: %v", err)
+	}
+	defer db.Close()
+
+	dbQueries := database.New(db)
 
 	server := &http.Server{
 		Addr:    ":8080",
 		Handler: mux,
+	}
+
+	apiCfg := &apiConfig{
+		db:       dbQueries,
+		platform: os.Getenv("PLATFORM"),
 	}
 
 	fileServer := http.StripPrefix("/app/", http.FileServer(http.Dir(".")))
@@ -32,6 +63,7 @@ func main() {
 	mux.HandleFunc("GET /admin/metrics", apiCfg.handlerMetrics)
 	mux.HandleFunc("POST /admin/reset", apiCfg.handleReset)
 	mux.HandleFunc("POST /api/validate_chirp", handlerValidate)
+	mux.HandleFunc("POST /api/users", apiCfg.handleUser)
 
 	log.Printf("Serving on port 8080")
 	log.Fatal(server.ListenAndServe())
