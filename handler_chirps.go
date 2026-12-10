@@ -1,8 +1,10 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -79,4 +81,64 @@ func getCleanedBody(body string, badWords map[string]struct{}) string {
 		}
 	}
 	return strings.Join(words, " ")
+}
+
+func (cfg *apiConfig) handlerGetChirpy(w http.ResponseWriter, r *http.Request) {
+
+	chirps, err := cfg.db.GetChirps(r.Context())
+	if err != nil {
+		helper.RespondWithError(w, http.StatusFound, "couldn't get chirp")
+		return
+	}
+
+	datas := make([]Chirp, 0, len(chirps))
+
+	for _, chirp := range chirps {
+		datas = append(datas, Chirp{
+			ID:        chirp.ID,
+			CreatedAt: chirp.CreatedAt,
+			UpdatedAt: chirp.UpdatedAt,
+			Body:      chirp.Body,
+			UserID:    chirp.UserID,
+		})
+
+	}
+
+	dat, err := json.Marshal(datas)
+	if err != nil {
+		log.Printf("Error marshalling JSON: %s", err)
+		w.WriteHeader(500)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	w.Write(dat)
+}
+
+func (cfg *apiConfig) handlerChirpyById(w http.ResponseWriter, r *http.Request) {
+	chirpID, err := uuid.Parse(r.PathValue("chirpID"))
+	if err != nil {
+		helper.RespondWithError(w, http.StatusBadRequest, "invalid chirp ID")
+		return
+	}
+
+	chirpyData, err := cfg.db.GetChirpy(r.Context(), chirpID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			helper.RespondWithError(w, http.StatusNotFound, "chirp not found")
+			return
+		}
+		helper.RespondWithError(w, http.StatusInternalServerError, "couldn't get chirp")
+		return
+	}
+
+	helper.RespondWithJSON(w, http.StatusOK, Chirp{
+		ID:        chirpyData.ID,
+		CreatedAt: chirpyData.CreatedAt,
+		UpdatedAt: chirpyData.UpdatedAt,
+		Body:      chirpyData.Body,
+		UserID:    chirpyData.UserID,
+	})
+
 }
