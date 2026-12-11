@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/backend-path/chirpy/helper"
+	"github.com/backend-path/chirpy/internal/auth"
 	"github.com/backend-path/chirpy/internal/database"
 	"github.com/google/uuid"
 )
@@ -25,13 +26,23 @@ type Chirp struct {
 
 func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
 	type parameters struct {
-		Body   string    `json:"body"`
-		UserID uuid.UUID `json:"user_id"`
+		Body string `json:"body"`
+	}
+
+	token, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		helper.RespondWithError(w, http.StatusUnauthorized, "Couldn't find JWT")
+		return
+	}
+	userID, err := auth.ValidateJWT(token, cfg.jwtSecret)
+	if err != nil {
+		helper.RespondWithError(w, http.StatusUnauthorized, "Couldn't validate JWT")
+		return
 	}
 
 	decoder := json.NewDecoder(r.Body)
 	params := parameters{}
-	err := decoder.Decode(&params)
+	err = decoder.Decode(&params)
 	if err != nil {
 		helper.RespondWithError(w, http.StatusInternalServerError, "Couldn't decode parameters")
 		return
@@ -45,7 +56,7 @@ func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
 
 	chirp, err := cfg.db.CreateChirp(r.Context(), database.CreateChirpParams{
 		Body:   cleaned,
-		UserID: params.UserID,
+		UserID: userID,
 	})
 
 	helper.RespondWithJSON(w, http.StatusCreated, Chirp{
