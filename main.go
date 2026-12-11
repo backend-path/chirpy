@@ -66,6 +66,7 @@ func main() {
 	mux.HandleFunc("POST /api/chirps", apiCfg.handlerChirps)
 	mux.HandleFunc("GET /api/chirps", apiCfg.handlerGetChirpy)
 	mux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.handlerChirpyById)
+	mux.HandleFunc("POST /api/login", apiCfg.handlerLogin)
 
 	log.Printf("Serving on port 8080")
 	log.Fatal(server.ListenAndServe())

@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"log"
 	"net/http"
 	"regexp"
 	"time"
@@ -10,6 +9,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/backend-path/chirpy/helper"
+	"github.com/backend-path/chirpy/internal/auth"
+	"github.com/backend-path/chirpy/internal/database"
 )
 
 type User struct {
@@ -27,7 +28,8 @@ func isValidEmail(email string) bool {
 
 func (cfg *apiConfig) handleUser(w http.ResponseWriter, r *http.Request) {
 	type parameters struct {
-		Email string `json:"email"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
 	}
 
 	params := parameters{}
@@ -43,12 +45,21 @@ func (cfg *apiConfig) handleUser(w http.ResponseWriter, r *http.Request) {
 		helper.RespondWithError(w, http.StatusBadRequest, "Email is Invalid")
 		return
 	}
-	dbUser, err := cfg.db.CreateUser(r.Context(), params.Email)
+
+	hashed, err := auth.HashPassword(params.Password)
+	if err != nil {
+		helper.RespondWithError(w, http.StatusInternalServerError, "couldn't hash password")
+		return
+	}
+
+	dbUser, err := cfg.db.CreateUser(r.Context(), database.CreateUserParams{
+		Email:          params.Email,
+		HashedPassword: hashed,
+	})
 
 	if err != nil {
 
 		helper.RespondWithError(w, http.StatusInternalServerError, "Failed to create user")
-		log.Printf("create user: %v", err)
 		return
 	}
 	helper.RespondWithJSON(w, http.StatusCreated, User{
@@ -58,4 +69,36 @@ func (cfg *apiConfig) handleUser(w http.ResponseWriter, r *http.Request) {
 		Email:     dbUser.Email,
 	})
 
+}
+
+func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
+	type parameters struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+
+	params := parameters{}
+	if err := json.NewDecoder(r.Body).Decode(&params); err != nil {
+		helper.RespondWithError(w, http.StatusBadRequest, "Couldn't decode parameters")
+		return
+	}
+
+	user, err := cfg.db.GetUserByEmail(r.Context(), params.Email)
+	if err != nil {
+		helper.RespondWithError(w, http.StatusUnauthorized, "Incorrect email or password")
+		return
+	}
+
+	match, err := auth.CheckPasswordHash(params.Password, user.HashedPassword)
+	if err != nil || !match {
+		helper.RespondWithError(w, http.StatusUnauthorized, "Incorrect email or password")
+		return
+	}
+
+	helper.RespondWithJSON(w, http.StatusOK, User{
+		ID:        user.ID,
+		CreatedAt: user.CreatedAt,
+		UpdatedAt: user.UpdatedAt,
+		Email:     user.Email,
+	})
 }
