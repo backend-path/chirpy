@@ -74,6 +74,8 @@ func main() {
 	mux.HandleFunc("GET /api/chirps", apiCfg.handlerGetChirpy)
 	mux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.handlerChirpyById)
 	mux.HandleFunc("POST /api/login", apiCfg.handlerLogin)
+	mux.HandleFunc("POST /api/refresh", apiCfg.handlerRefresh)
+	mux.HandleFunc("POST /api/revoke", apiCfg.handlerRevoke)
 
 	log.Printf("Serving on port 8080")
 	log.Fatal(server.ListenAndServe())
