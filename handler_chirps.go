@@ -153,3 +153,44 @@ func (cfg *apiConfig) handlerChirpyById(w http.ResponseWriter, r *http.Request) 
 	})
 
 }
+
+func (cfg *apiConfig) handlerDeleteChirp(w http.ResponseWriter, r *http.Request) {
+	token, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		helper.RespondWithError(w, http.StatusUnauthorized, "Couldn't find JWT")
+		return
+	}
+	userID, err := auth.ValidateJWT(token, cfg.jwtSecret)
+	if err != nil {
+		helper.RespondWithError(w, http.StatusUnauthorized, "Couldn't validate JWT")
+		return
+	}
+
+	chirpID, err := uuid.Parse(r.PathValue("chirpID"))
+	if err != nil {
+		helper.RespondWithError(w, http.StatusNotFound, "chirp not found")
+		return
+	}
+
+	chirp, err := cfg.db.GetChirpy(r.Context(), chirpID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			helper.RespondWithError(w, http.StatusNotFound, "chirp not found")
+			return
+		}
+		helper.RespondWithError(w, http.StatusInternalServerError, "couldn't get chirp")
+		return
+	}
+
+	if chirp.UserID != userID {
+		helper.RespondWithError(w, http.StatusForbidden, "You can't delete this chirp")
+		return
+	}
+
+	if err := cfg.db.DeleteChirp(r.Context(), chirpID); err != nil {
+		helper.RespondWithError(w, http.StatusInternalServerError, "couldn't delete chirp")
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
