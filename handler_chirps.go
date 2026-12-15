@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -95,12 +96,39 @@ func getCleanedBody(body string, badWords map[string]struct{}) string {
 }
 
 func (cfg *apiConfig) handlerGetChirpy(w http.ResponseWriter, r *http.Request) {
-
-	chirps, err := cfg.db.GetChirps(r.Context())
-	if err != nil {
-		helper.RespondWithError(w, http.StatusFound, "couldn't get chirp")
+	sortOrder := r.URL.Query().Get("sort")
+	if sortOrder == "" {
+		sortOrder = "asc"
+	}
+	if sortOrder != "asc" && sortOrder != "desc" {
+		helper.RespondWithError(w, http.StatusBadRequest, "sort must be asc or desc")
 		return
 	}
+
+	var chirps []database.Chirp
+	var err error
+
+	if authorIDStr := r.URL.Query().Get("author_id"); authorIDStr != "" {
+		authorID, parseErr := uuid.Parse(authorIDStr)
+		if parseErr != nil {
+			helper.RespondWithError(w, http.StatusBadRequest, "invalid author_id")
+			return
+		}
+		chirps, err = cfg.db.GetChirpsByAuthor(r.Context(), authorID)
+	} else {
+		chirps, err = cfg.db.GetChirps(r.Context())
+	}
+	if err != nil {
+		helper.RespondWithError(w, http.StatusInternalServerError, "couldn't get chirps")
+		return
+	}
+
+	sort.Slice(chirps, func(i, j int) bool {
+		if sortOrder == "desc" {
+			return chirps[i].CreatedAt.After(chirps[j].CreatedAt)
+		}
+		return chirps[i].CreatedAt.Before(chirps[j].CreatedAt)
+	})
 
 	datas := make([]Chirp, 0, len(chirps))
 
